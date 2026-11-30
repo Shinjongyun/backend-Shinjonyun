@@ -23,8 +23,7 @@ public enum ErrorCode {
     INVALID_FORMAT(400, "C014","유효하지 않은 데이터 포맷입니다."),
     BUSINESS_RULE(500, "C015","중복발급으로 인한 오류입니다."),
     DB_CONNECTION_FAILED(500, "C016","일시적인 데이터 베이스 오류입니다."),
-    OUTBOX_TEMPORARY(500, "C015","아웃박스 테이블에서 발생한 오류입니다."),
-    DATA_INTEGRITY_VIOLATION(409, "C017", "중복 발급 등 데이터 무결성 제약 위반입니다.");
+    OUTBOX_TEMPORARY(500, "C015","아웃박스 테이블에서 발생한 오류입니다.");
 
     private final int status;
     private final String code;

@@ -13,7 +13,7 @@ public class SchedulerConfig {
     @Bean
     public ThreadPoolTaskScheduler couponTaskScheduler() {
         ThreadPoolTaskScheduler ts = new ThreadPoolTaskScheduler();
-        ts.setPoolSize(2); // 발급 tick + @Scheduled(outbox relay, 실패 재처리) 가 서로 막지 않도록
+        ts.setPoolSize(1); // 작업 겹침이 없다면 1로 충분
         ts.setThreadNamePrefix("coupon-scheduler-");
         ts.initialize();
         ts.setRemoveOnCancelPolicy(true); // cancel 시 큐에서 제거(메모리 누수 방지)

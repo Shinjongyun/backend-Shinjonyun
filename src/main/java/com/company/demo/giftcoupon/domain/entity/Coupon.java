@@ -7,10 +7,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Getter
-@Table(name = "coupons_coupon",
-        uniqueConstraints = @UniqueConstraint(
-                name = "uk_coupon_user_promotion",
-                columnNames = {"user_id", "promotion_id"}))
+@Table(name = "coupons_coupon")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
 @Builder
