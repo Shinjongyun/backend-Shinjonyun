@@ -26,6 +26,10 @@ public class RedisConfig {
     @Value("${spring.data.redis.port:6379}")
     private int port;
 
+    // 운영(ElastiCache 등)은 SSL. 로컬/테스트 Redis 는 application-test.yml 에서 false 로 끈다
+    @Value("${spring.data.redis.ssl.enabled:true}")
+    private boolean sslEnabled;
+
     @PostConstruct
     public void init() {
         log.info("Redis Host: {}", host);
@@ -36,9 +40,11 @@ public class RedisConfig {
     public RedisConnectionFactory redisConnectionFactory() {
         RedisStandaloneConfiguration config = new RedisStandaloneConfiguration(host, port);
 
-        LettuceClientConfiguration clientConfig = LettuceClientConfiguration.builder()
-                .useSsl()
-                .build();
+        LettuceClientConfiguration.LettuceClientConfigurationBuilder builder = LettuceClientConfiguration.builder();
+        if (sslEnabled) {
+            builder.useSsl();
+        }
+        LettuceClientConfiguration clientConfig = builder.build();
 
         return new LettuceConnectionFactory(config, clientConfig);
     }

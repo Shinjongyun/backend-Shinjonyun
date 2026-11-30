@@ -50,7 +50,9 @@ import static org.mockito.Mockito.doThrow;
         // Kafka broker (localhost:9092) 안 띄우고 테스트 하므로 consumer 연결 재시도 WARN 로그 조용히.
         // (실제 consumer 는 여전히 실행 중이며 이 테스트 동작에는 영향 없음)
         "logging.level.org.apache.kafka=ERROR",
-        "logging.level.org.springframework.kafka=ERROR"
+        "logging.level.org.springframework.kafka=ERROR",
+        // 지연 큐 → 발급 큐 이동 스케줄러 끔 (캐시된 컨텍스트가 다른 테스트의 Redis 지연 큐를 옮기지 않도록)
+        "coupon.issue-retry.enabled=false"
 })
 @DisplayName("CouponIssuedWriter → MySQL 실제 TX 검증 (coupon + outbox atomic)")
 class CouponIssuedWriterTxIntegrationTest {
@@ -66,6 +68,8 @@ class CouponIssuedWriterTxIntegrationTest {
     // serviceAccountKey.json 없이 컨텍스트를 띄우기 위해 Firebase 빈 대체
     @MockitoBean private FirebaseApp firebaseApp;
     @MockitoBean private FirebaseMessaging firebaseMessaging;
+    // 1초 발급 스케줄러 차단. 실제 빈이 뜨면 이 컨텍스트가 캐시된 동안 다른 테스트의 Redis 발급 큐를 가져간다
+    @MockitoBean private CouponRequestJobScheduler couponRequestJobScheduler;
 
     // 특정 userId 의 save() 만 실패시키기 위해 spy. 나머지 save 는 real method 로 위임되어 MySQL 에 insert.
     @MockitoSpyBean private CouponRepository couponRepository;

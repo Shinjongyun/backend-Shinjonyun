@@ -20,18 +20,21 @@ class CouponIssuanceOutboxRepositoryImpl implements CustomCouponIssuanceOutboxRe
 
     @Transactional
     @Override
-    public Optional<CouponIssuanceOutboxEvent> claimOneUnpublishedForRetry(LocalDateTime threshold) {
+    public Optional<CouponIssuanceOutboxEvent> claimOneUnpublishedForRetry(LocalDateTime createdBefore, LocalDateTime now) {
         @SuppressWarnings("unchecked")
         List<Long> ids = em.createNativeQuery("""
             SELECT outbox_id
               FROM coupon_issuance_outbox_event
              WHERE is_published = false
-               AND created_at <= :threshold
+               AND is_dead = false
+               AND created_at <= :createdBefore
+               AND (next_retry_at IS NULL OR next_retry_at <= :now)
              ORDER BY created_at
              LIMIT 1
              FOR UPDATE SKIP LOCKED
         """)
-                .setParameter("threshold", Timestamp.valueOf(threshold))
+                .setParameter("createdBefore", Timestamp.valueOf(createdBefore))
+                .setParameter("now", Timestamp.valueOf(now))
                 .getResultList();
 
         if (ids.isEmpty()) return Optional.empty();
