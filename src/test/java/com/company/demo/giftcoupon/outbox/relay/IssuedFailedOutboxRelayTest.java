@@ -36,14 +36,14 @@ class IssuedFailedOutboxRelayTest {
 
     @BeforeEach
     void setUp() {
-        relay = new IssuedFailedOutboxRelay(outboxRepository, objectMapper, producer);
+        relay = new IssuedFailedOutboxRelay(new IssuedFailedOutboxRelayWorker(outboxRepository, objectMapper, producer));
     }
 
     @Test
     @DisplayName("아웃박스 테이블이 비어있을 시 아무것도 하지 않음")
     void relay_whenNoUnpublished_thenDoNothing() {
         // given
-        when(outboxRepository.claimOneUnpublishedForRetry(any(LocalDateTime.class)))
+        when(outboxRepository.claimOneUnpublishedForRetry(any(LocalDateTime.class), any(LocalDateTime.class)))
                 .thenReturn(Optional.empty());
 
         // when
@@ -51,7 +51,7 @@ class IssuedFailedOutboxRelayTest {
 
         // then
         verify(outboxRepository, times(1))
-                .claimOneUnpublishedForRetry(any(LocalDateTime.class));
+                .claimOneUnpublishedForRetry(any(LocalDateTime.class), any(LocalDateTime.class));
         verifyNoInteractions(objectMapper, producer);
     }
 
@@ -62,7 +62,7 @@ class IssuedFailedOutboxRelayTest {
         CouponIssuanceOutboxEvent entity = mock(CouponIssuanceOutboxEvent.class);
 
         // 첫 번째 호출에서는 엔티티 하나 반환, 두 번째 호출부터는 더 이상 없다고 가정
-        when(outboxRepository.claimOneUnpublishedForRetry(any(LocalDateTime.class)))
+        when(outboxRepository.claimOneUnpublishedForRetry(any(LocalDateTime.class), any(LocalDateTime.class)))
                 .thenReturn(Optional.of(entity), Optional.empty());
 
         when(entity.getEventId()).thenReturn("evt-123");
@@ -115,7 +115,7 @@ class IssuedFailedOutboxRelayTest {
                         .build()
         );
 
-        when(outboxRepository.claimOneUnpublishedForRetry(any(LocalDateTime.class)))
+        when(outboxRepository.claimOneUnpublishedForRetry(any(LocalDateTime.class), any(LocalDateTime.class)))
                 .thenReturn(Optional.of(entity), Optional.empty());
 
         // JSON 파싱 실패 유도
@@ -148,7 +148,7 @@ class IssuedFailedOutboxRelayTest {
                         .build()
         );
 
-        when(outboxRepository.claimOneUnpublishedForRetry(any(LocalDateTime.class)))
+        when(outboxRepository.claimOneUnpublishedForRetry(any(LocalDateTime.class), any(LocalDateTime.class)))
                 .thenReturn(Optional.of(entity), Optional.empty());
 
         CouponIssuedPayload payload = CouponIssuedPayload.of(
@@ -187,12 +187,11 @@ class IssuedFailedOutboxRelayTest {
         );
 
         // claimOneUnpublishedForRetry 호출 순서:
-        // 1번째 relay(): 1) entity 반환, 2) empty
-        // 2번째 relay(): 3) entity 반환, 4) empty
-        when(outboxRepository.claimOneUnpublishedForRetry(any(LocalDateTime.class)))
+        // 1번째 relay(): 1) entity 반환 → 실패 → 같은 건 무한 재시도 방지를 위해 이번 주기 중단
+        // 2번째 relay(): 2) entity 반환 → 성공, 3) empty
+        when(outboxRepository.claimOneUnpublishedForRetry(any(LocalDateTime.class), any(LocalDateTime.class)))
                 .thenReturn(
                         Optional.of(entity),
-                        Optional.empty(),
                         Optional.of(entity),
                         Optional.empty()
                 );
@@ -224,5 +223,55 @@ class IssuedFailedOutboxRelayTest {
         verify(producer, times(1)).sendIssuedMessage(any(DomainEventEnvelope.class));
         verify(entity, times(1)).markPublished();
         Assertions.assertTrue(entity.isPublished(), "2차 시도 후에는 published가 true 여야 한다");
+    }
+
+    private CouponIssuanceOutboxEvent unpublished(long id) {
+        return CouponIssuanceOutboxEvent.builder()
+                .id(id)
+                .eventId("evt-" + id)
+                .eventType("COUPON_ISSUANCE_SERVICE")
+                .source("giftcoupon")
+                .payload("{}")
+                .createdAt(LocalDateTime.now().minusMinutes(5))
+                .published(false)
+                .build();
+    }
+
+    @Test
+    @DisplayName("전송 실패 시 retry_count 증가 + next_retry_at 을 뒤로 미룸 (다음 주기에 맨 앞을 막지 않음)")
+    void relay_whenFails_thenIncreaseRetryCountAndBackoff() throws Exception {
+        CouponIssuanceOutboxEvent entity = unpublished(10L);
+        when(outboxRepository.claimOneUnpublishedForRetry(any(LocalDateTime.class), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(entity));
+        when(objectMapper.readValue(anyString(), eq(CouponIssuedPayload.class)))
+                .thenThrow(new RuntimeException("poison"));
+
+        LocalDateTime before = LocalDateTime.now();
+        relay.relayMany();
+
+        Assertions.assertEquals(1, entity.getRetryCount());
+        Assertions.assertFalse(entity.isDead());
+        Assertions.assertNotNull(entity.getNextRetryAt());
+        Assertions.assertTrue(entity.getNextRetryAt().isAfter(before), "next_retry_at 이 미래로 밀려야 한다");
+        Assertions.assertFalse(entity.isPublished());
+    }
+
+    @Test
+    @DisplayName("최대 재전송 횟수만큼 실패하면 dead 로 빠지고 더 이상 대상이 아님")
+    void relay_whenFailsMaxTimes_thenDead() throws Exception {
+        CouponIssuanceOutboxEvent entity = unpublished(11L);
+        when(outboxRepository.claimOneUnpublishedForRetry(any(LocalDateTime.class), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(entity));
+        when(objectMapper.readValue(anyString(), eq(CouponIssuedPayload.class)))
+                .thenThrow(new RuntimeException("poison"));
+
+        for (int i = 0; i < IssuedFailedOutboxRelayWorker.MAX_RETRY; i++) {
+            relay.relayMany(); // 주기마다 1건 실패 후 중단
+        }
+
+        Assertions.assertEquals(IssuedFailedOutboxRelayWorker.MAX_RETRY, entity.getRetryCount());
+        Assertions.assertTrue(entity.isDead(), "최대 횟수 도달 시 dead 여야 한다");
+        Assertions.assertFalse(entity.isPublished());
+        verifyNoInteractions(producer);
     }
 }

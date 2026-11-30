@@ -47,8 +47,13 @@ class CouponIssuedWriterTest {
     @Mock private ApplicationEventPublisher applicationEventPublisher;
     @Mock private CouponExternalEventRecorder eventRecorder;
 
-    @InjectMocks
     private CouponIssuedWriter writer;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUpWriter() {
+        // persister 는 실제 객체로 두고 그 안의 repository/recorder 만 mock → 기존 검증(save/record 호출)이 그대로 유효
+        writer = new CouponIssuedWriter(new CouponIssuePersister(couponRepository, eventRecorder), applicationEventPublisher);
+    }
 
     /**
      * Coupon 엔티티는 @GeneratedValue(IDENTITY) 지만 단위테스트에선 save() 가 mock 이라
@@ -197,6 +202,23 @@ class CouponIssuedWriterTest {
         // writer 가 예외로 종료했으므로 publishEvent 는 호출되지 않는다 → chunk TX rollback
         //   (rollback 되면 record() 로 insert 된 1, 2번 outbox row 도 같이 rollback 돼서 일관성 유지)
         //   이 상태가 Spring Batch 의 retry 로 chunk 전체가 재시도되는 전제와 맞물린다.
+        verify(applicationEventPublisher, never()).publishEvent(any(List.class));
+    }
+
+    @Test
+    @DisplayName("유니크 제약 위반(중복 발급) → retry 대상이 아닌 DataIntegritySkipException 으로 변환")
+    void write_duplicateCoupon_throwsDataIntegritySkipException() {
+        ProcessedCouponData data = item(10L, 1L, 100L);
+        when(couponRepository.save(any(Coupon.class)))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("Duplicate entry '1-100'"));
+
+        assertThatThrownBy(() -> writer.write(new Chunk<>(data)))
+                .isInstanceOf(com.company.demo.giftcoupon.batch.exception.DataIntegritySkipException.class)
+                .isNotInstanceOf(RetryInfraException.class)
+                .satisfies(ex -> assertThat(((com.company.demo.giftcoupon.batch.exception.DataIntegritySkipException) ex).getErrorCode())
+                        .isEqualTo(ErrorCode.DATA_INTEGRITY_VIOLATION));
+
+        verify(eventRecorder, never()).record(any());
         verify(applicationEventPublisher, never()).publishEvent(any(List.class));
     }
 }

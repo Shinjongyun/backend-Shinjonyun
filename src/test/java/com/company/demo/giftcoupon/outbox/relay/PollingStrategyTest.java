@@ -4,6 +4,7 @@ import com.company.demo.common.client.CustomKafkaProducer;
 import com.company.demo.giftcoupon.batch.CouponIssueInput;
 import com.company.demo.giftcoupon.batch.CouponIssueProcessor;
 import com.company.demo.giftcoupon.batch.CouponIssuedWriter;
+import com.company.demo.giftcoupon.batch.CouponIssuePersister;
 import com.company.demo.giftcoupon.batch.ProcessedCouponData;
 import com.company.demo.giftcoupon.domain.repository.CouponRepository;
 import com.company.demo.giftcoupon.outbox.domain.repository.CouponIssuanceOutboxRepository;
@@ -85,7 +86,7 @@ class PollingStrategyTest {
     @DisplayName("polling: 100건 처리 + 30초 idle polling — 쿼리 수 타임라인")
     void polling_30sec_observe() throws Exception {
         CouponIssueProcessor processor = new CouponIssueProcessor(couponIssueService);
-        CouponIssuedWriter writer = new CouponIssuedWriter(couponRepository, event -> {}, eventRecorder);
+        CouponIssuedWriter writer = new CouponIssuedWriter(new CouponIssuePersister(couponRepository, eventRecorder), event -> {});
         TransactionTemplate tx = new TransactionTemplate(txManager);
 
         // 1초마다 스냅샷 기록
