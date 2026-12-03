@@ -1,6 +1,7 @@
 package com.company.demo.giftcoupon.outbox.listener;
 
 import com.company.demo.common.client.CustomKafkaProducer;
+import com.company.demo.giftcoupon.outbox.domain.event.CouponIssuedBatchEvent;
 import com.company.demo.giftcoupon.outbox.domain.event.CouponIssuedPayload;
 import com.company.demo.giftcoupon.outbox.domain.event.DomainEventEnvelope;
 import com.company.demo.giftcoupon.outbox.domain.repository.CouponIssuanceOutboxRepository;
@@ -25,7 +26,8 @@ public class CouponIssuedEventMessageListener {
     @Async
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void sendMessageHandler(List<DomainEventEnvelope<CouponIssuedPayload>> envelopes) {
+    public void sendMessageHandler(CouponIssuedBatchEvent event) {
+        List<DomainEventEnvelope<CouponIssuedPayload>> envelopes = event.envelopes();
         List<String> publishedEventIds = new ArrayList<>();
 
         for (DomainEventEnvelope<CouponIssuedPayload> envelope : envelopes) {

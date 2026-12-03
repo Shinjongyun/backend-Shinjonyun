@@ -23,6 +23,7 @@ public class NotificationListener implements CouponEventHandler {
     private final FcmService fcmService;
     private final UserService userService;
     private final ObjectMapper objectMapper;
+    private final ConsumedEventGuard consumedEventGuard;
 
     @Override
     @KafkaListener(
@@ -31,7 +32,7 @@ public class NotificationListener implements CouponEventHandler {
             containerFactory = "couponIssueKafkaListenerContainerFactory"
     )
     public void handle(DomainEventEnvelope<?> envelope) {
-        notification(envelope);
+        consumedEventGuard.runOnce(GroupType.NOTIFICATION, envelope.eventId(), () -> notification(envelope));
     }
 
     private void notification(DomainEventEnvelope<?> envelope) {
@@ -63,7 +64,7 @@ public class NotificationListener implements CouponEventHandler {
             groupId = GroupType.NOTIFICATION_DLQ,
             containerFactory = "dlqListenerContainerFactory"
     )
-    public void handleHistoryDLQ(DomainEventEnvelope<?> envelope) {
+    public void handleNotificationDLQ(DomainEventEnvelope<?> envelope) {
         if (envelope == null || envelope.payload() == null) {
             log.warn("DLT에서 null 메시지 발견, 스킵");
             return;

@@ -5,6 +5,7 @@ import com.company.demo.common.response.error.ErrorCode;
 import com.company.demo.giftcoupon.batch.exception.RetryInfraException;
 import com.company.demo.giftcoupon.domain.entity.Coupon;
 import com.company.demo.giftcoupon.domain.repository.CouponRepository;
+import com.company.demo.giftcoupon.outbox.domain.event.CouponIssuedBatchEvent;
 import com.company.demo.giftcoupon.outbox.domain.event.CouponIssuedEvent;
 import com.company.demo.giftcoupon.outbox.domain.event.CouponIssuedPayload;
 import com.company.demo.giftcoupon.outbox.domain.event.DomainEventEnvelope;
@@ -33,7 +34,7 @@ import static org.mockito.Mockito.when;
 /**
  * CouponIssuedWriter 가:
  *   1) item 마다 couponRepository.save() + eventRecorder.record() 를 호출하고,
- *   2) chunk 전체를 "List<Envelope>" 하나로 묶어서 publishEvent() 로 한 번만 발행하며,
+ *   2) chunk 전체를 CouponIssuedBatchEvent(List<Envelope>) 하나로 묶어서 publishEvent() 로 한 번만 발행하며,
  *   3) List 안의 각 envelope payload 에 couponId/userId/promotionId 가 정확히 담기는지
  * 를 검증한다.
  *
@@ -82,12 +83,10 @@ class CouponIssuedWriterTest {
         verify(couponRepository, times(1)).save(data.coupon());
         verify(eventRecorder, times(1)).record(any());
 
-        @SuppressWarnings({"unchecked", "rawtypes"})
-        ArgumentCaptor<List<DomainEventEnvelope<CouponIssuedPayload>>> captor =
-                (ArgumentCaptor) ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<CouponIssuedBatchEvent> captor = ArgumentCaptor.forClass(CouponIssuedBatchEvent.class);
         verify(applicationEventPublisher, times(1)).publishEvent(captor.capture());
 
-        List<DomainEventEnvelope<CouponIssuedPayload>> batch = captor.getValue();
+        List<DomainEventEnvelope<CouponIssuedPayload>> batch = captor.getValue().envelopes();
         assertThat(batch).hasSize(1);
         assertThat(batch.get(0).payload().couponId()).isEqualTo(10L);
         assertThat(batch.get(0).payload().userId()).isEqualTo(1L);
@@ -117,12 +116,10 @@ class CouponIssuedWriterTest {
         verify(eventRecorder, times(10)).record(any());
 
         // ─── 핵심: List 로 1회만 발행 ───
-        @SuppressWarnings({"unchecked", "rawtypes"})
-        ArgumentCaptor<List<DomainEventEnvelope<CouponIssuedPayload>>> publishCaptor =
-                (ArgumentCaptor) ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<CouponIssuedBatchEvent> publishCaptor = ArgumentCaptor.forClass(CouponIssuedBatchEvent.class);
         verify(applicationEventPublisher, times(1)).publishEvent(publishCaptor.capture());
 
-        List<DomainEventEnvelope<CouponIssuedPayload>> batch = publishCaptor.getValue();
+        List<DomainEventEnvelope<CouponIssuedPayload>> batch = publishCaptor.getValue().envelopes();
 
         // List 에 정확히 10개, 입력 순서 그대로
         assertThat(batch).hasSize(10);
@@ -165,7 +162,7 @@ class CouponIssuedWriterTest {
 
         // 예외로 종료됐으므로 outbox 기록도, 이벤트 발행도 되지 않아야 한다.
         verify(eventRecorder, never()).record(any());
-        verify(applicationEventPublisher, never()).publishEvent(any(List.class));
+        verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
     }
 
     @Test
@@ -202,7 +199,7 @@ class CouponIssuedWriterTest {
         // writer 가 예외로 종료했으므로 publishEvent 는 호출되지 않는다 → chunk TX rollback
         //   (rollback 되면 record() 로 insert 된 1, 2번 outbox row 도 같이 rollback 돼서 일관성 유지)
         //   이 상태가 Spring Batch 의 retry 로 chunk 전체가 재시도되는 전제와 맞물린다.
-        verify(applicationEventPublisher, never()).publishEvent(any(List.class));
+        verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
     }
 
     @Test
@@ -219,6 +216,6 @@ class CouponIssuedWriterTest {
                         .isEqualTo(ErrorCode.DATA_INTEGRITY_VIOLATION));
 
         verify(eventRecorder, never()).record(any());
-        verify(applicationEventPublisher, never()).publishEvent(any(List.class));
+        verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
     }
 }

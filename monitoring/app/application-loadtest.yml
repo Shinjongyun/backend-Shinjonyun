@@ -1,0 +1,62 @@
+# docker-compose.loadtest.yml 의 app 컨테이너에 마운트되는 프로필 설정.
+# application.yml 의 ${...} 값을 compose 안의 MySQL / Redis / Kafka 로 덮어쓴다.
+spring:
+  datasource:
+    url: jdbc:mysql://mysql:3306/coupon?allowPublicKeyRetrieval=true&useSSL=false
+    username: root
+    password: loadtest
+
+  data:
+    redis:
+      host: redis
+      port: 6379
+      ssl:
+        enabled: false
+
+  kafka:
+    bootstrap-servers: kafka:9092
+    consumer:
+      group-id: loadtest
+
+  jpa:
+    properties:
+      hibernate:
+        show_sql: false       # 부하 중 SQL 로그가 병목이 되지 않게
+        format_sql: false
+        highlight_sql: false
+
+  mail:
+    host: mailpit             # 가짜 SMTP (compose 의 mailpit)
+    port: 1025
+    username: loadtest
+    password: loadtest
+    properties:
+      mail:
+        smtp:
+          starttls:
+            enable: false
+
+coupon:
+  issue:
+    max-total: 1000000        # 기본 100 이면 consumer 로 가는 이벤트가 100건뿐이라 부하가 안 된다
+  kafka:
+    coupon-issued:
+      partitions: 6
+
+server:
+  tomcat:
+    mbeanregistry:
+      enabled: true           # tomcat_threads_* 메트릭
+
+management:
+  health:
+    mail:
+      enabled: false
+    rabbit:
+      enabled: false          # AMQP 의존성은 있지만 브로커를 쓰지 않음
+  metrics:
+    tags:
+      application: coupon-service
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true   # Grafana 에서 p95/p99 계산용 bucket

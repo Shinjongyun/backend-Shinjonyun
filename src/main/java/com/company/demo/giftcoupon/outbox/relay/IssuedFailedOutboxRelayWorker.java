@@ -5,6 +5,7 @@ import com.company.demo.giftcoupon.outbox.domain.entity.CouponIssuanceOutboxEven
 import com.company.demo.giftcoupon.outbox.domain.event.CouponIssuedPayload;
 import com.company.demo.giftcoupon.outbox.domain.event.DomainEventEnvelope;
 import com.company.demo.giftcoupon.outbox.domain.repository.CouponIssuanceOutboxRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +33,8 @@ public class IssuedFailedOutboxRelayWorker {
     private final ObjectMapper objectMapper;
     private final CustomKafkaProducer producer;
 
+    static final TypeReference<DomainEventEnvelope<CouponIssuedPayload>> ENVELOPE_TYPE = new TypeReference<>() {};
+
     static final int MAX_RETRY = 10;
     static final Duration BASE_BACKOFF = Duration.ofSeconds(30); // 30초, 1분, 2분, 4분 ... (총 약 4시간 시도 후 dead)
 
@@ -48,15 +51,20 @@ public class IssuedFailedOutboxRelayWorker {
         CouponIssuanceOutboxEvent entity = entityOpt.get();
 
         try {
-            CouponIssuedPayload payload =
-                    objectMapper.readValue(entity.getPayload(), CouponIssuedPayload.class);
+            // payload 컬럼에는 envelope 전체가 JSON 으로 저장돼 있다 (CouponExternalEventRecorder).
+            // CouponIssuedPayload 로 바로 읽으면 필드가 모두 null 이 되므로 envelope 로 읽고 payload 를 꺼낸다.
+            DomainEventEnvelope<CouponIssuedPayload> stored =
+                    objectMapper.readValue(entity.getPayload(), ENVELOPE_TYPE);
+            if (stored == null || stored.payload() == null) {
+                throw new IllegalStateException("outbox payload 에 envelope.payload 가 없음");
+            }
 
             DomainEventEnvelope<CouponIssuedPayload> envelope =
                     DomainEventEnvelope.of(
                             entity.getEventId(),
                             entity.getEventType(),
                             entity.getSource(),
-                            payload
+                            stored.payload()
                     );
 
             producer.sendIssuedMessage(envelope);

@@ -28,7 +28,7 @@ public class CouponIssueProcessor implements ItemProcessor<CouponIssueInput, Pro
 
             return ProcessedCouponData.builder()
                     .coupon(coupon)
-                    .event(CouponIssuedEvent.of(EventType.ISSUED_EVENT))
+                    .event(CouponIssuedEvent.of(EventType.ISSUED_EVENT, coupon.getIssuedAt()))
                     .build();
 
         } catch (SkipDataException e) {

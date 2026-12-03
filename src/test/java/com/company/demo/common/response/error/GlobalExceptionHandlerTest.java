@@ -39,6 +39,23 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getBody().getError().getMessage()).isEqualTo(errorCode.getMessage());
     }
 
-    // TODO: 여러 종류의 BusinessException을 처리할지 고민
+    @Test
+    @DisplayName("ErrorCode 의 status 를 응답 상태로 쓴다: 발급 마감은 429")
+    void 발급_마감은_429() {
+        ResponseEntity<ApiResponse<?>> response = globalExceptionHandler.handleBusinessException(
+                new BusinessException(ErrorCode.COUPON_ISSUANCE_CLOSED));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(response.getBody().getError().getCode()).isEqualTo(ErrorCode.COUPON_ISSUANCE_CLOSED.getCode());
+    }
+
+    @Test
+    @DisplayName("HTTP 상태로 해석되지 않는 status(-1)는 500")
+    void 해석불가_status는_500() {
+        ResponseEntity<ApiResponse<?>> response = globalExceptionHandler.handleBusinessException(
+                new BusinessException(ErrorCode.UNEXPECTED));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+    }
 
 }

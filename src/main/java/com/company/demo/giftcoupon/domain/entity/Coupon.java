@@ -39,6 +39,11 @@ public class Coupon {
     @Column(name = "promotion_id", nullable = false)
     private Long promotionId;
 
+    // 발급 시각. 같은 값이 CouponIssuedEvent → envelope payload.issuedAt 으로 나간다.
+    // 기존 행이 있는 테이블에 ddl-auto: update 로 추가되므로 nullable 로 둔다.
+    @Column(name = "issued_at", nullable = true)
+    private LocalDateTime issuedAt;
+
 //    @Enumerated(EnumType.STRING)
 //    @Column(nullable = false)
 //    private Status status;
