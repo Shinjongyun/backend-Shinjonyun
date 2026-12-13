@@ -38,7 +38,7 @@ spring:
 
 coupon:
   issue:
-    max-total: 1000000        # 기본 100 이면 consumer 로 가는 이벤트가 100건뿐이라 부하가 안 된다
+    max-total: 5000           # 500rps × 10s 테스트 기준 재고
   kafka:
     coupon-issued:
       partitions: 6

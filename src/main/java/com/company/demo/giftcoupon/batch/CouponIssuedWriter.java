@@ -35,7 +35,7 @@ public class CouponIssuedWriter implements ItemWriter<ProcessedCouponData> {
         for (ProcessedCouponData data : items) {
             try {
                 DomainEventEnvelope<CouponIssuedPayload> envelope = couponIssuePersister.persist(data);
-                log.info("coupon/outbox 저장 완료: couponId={}, eventId={}",
+                log.debug("coupon/outbox 저장 완료: couponId={}, eventId={}",
                         data.coupon().getId(), envelope.eventId());
                 envelopes.add(envelope);
             }

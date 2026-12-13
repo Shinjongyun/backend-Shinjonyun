@@ -6,12 +6,13 @@
 #              Git Bash 에서는 앞에 MSYS_NO_PATHCONV=1 을 붙인다 (/scripts 경로가 Windows 경로로 바뀌는 것 방지)
 #   스케일   : docker compose -f docker-compose.loadtest.yml up -d --scale consumer=3        (Kafka consumer)
 #              CONSUMER_CONCURRENCY=2 docker compose -f docker-compose.loadtest.yml up -d    (인스턴스당 리스너 스레드)
-#              consumer 수(인스턴스 × concurrency)가 coupon-issued 파티션 수(6)를 넘으면 남는 consumer 는 논다
+#              consumer 수(인스턴스 × concurrency)가 coupon-issued 파티션 수를 넘으면 남는 consumer 는 논다
+#              scale 뒤 reset.sh 를 돌리면 파티션 수를 consumer 인스턴스 수로 맞춘다 (PARTITIONS=6 처럼 지정 가능)
 #   초기화   : sh monitoring/reset.sh        (Redis/DB 비우고 앱 재시작 + 유저·프로모션 시드 → 다음 테스트 준비)
 #   끄기     : docker compose -f docker-compose.loadtest.yml stop
 #   삭제     : docker compose -f docker-compose.loadtest.yml down -v
 #
-#   Grafana    : http://localhost:3000  (admin / admin, "Coupon Load Test" 대시보드)
+#   Grafana    : http://localhost:3000  (admin / admin, 홈: "Kafka Lag & Brokers (26034)", 그 외 "Coupon Load Test")
 #   Prometheus : http://localhost:9090
 #   앱(nginx)  : http://localhost:8080
 #   Mailpit    : http://localhost:8025  (알림 메일 수신함)
@@ -94,6 +95,8 @@ services:
       JAVA_OPTS: -Xms512m -Xmx512m
       COUPON_KAFKA_CONSUMER_ENABLED: "false"
       SPRING_KAFKA_LISTENER_AUTO_STARTUP: "false"
+      # coupon-issued 파티션 수. monitoring/reset.sh 가 consumer 인스턴스 수로 맞춰 넘긴다 (기본 6)
+      COUPON_KAFKA_COUPON_ISSUED_PARTITIONS: ${COUPON_ISSUED_PARTITIONS:-6}
     volumes:
       - ./monitoring/app/application-loadtest.yml:/config/application-loadtest.yml:ro
     depends_on:
@@ -152,7 +155,7 @@ services:
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: admin
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/coupon-loadtest.json
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/kafka-lag.json   # grafana.com 26034
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
