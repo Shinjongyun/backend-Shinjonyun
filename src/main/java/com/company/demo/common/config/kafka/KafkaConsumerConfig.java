@@ -35,6 +35,20 @@ public class KafkaConsumerConfig {
     @Value("${spring.kafka.consumer.group-id}")
     private String groupId; // TODO: 모든 컨슈머가 같은 group-id를 사용하면 안됨
 
+    /**
+     * false 면 이 인스턴스는 coupon-issued 리스너를 띄우지 않는다 (API · 발급 전용 인스턴스).
+     * consumer 전용 인스턴스는 true 로 두고 수평 확장한다.
+     */
+    @Value("${coupon.kafka.consumer.enabled:true}")
+    private boolean consumerEnabled;
+
+    /**
+     * 인스턴스당 리스너 스레드 수 (= group 안의 consumer 수).
+     * group 전체 consumer 수(인스턴스 수 × concurrency)가 토픽 파티션 수를 넘으면 남는 consumer 는 논다.
+     */
+    @Value("${coupon.kafka.consumer.concurrency:1}")
+    private int concurrency;
+
     private final KafkaTemplate<String, DomainEventEnvelope<?>> dltKafkaTemplate;
 
     @Bean
@@ -83,7 +97,8 @@ public class KafkaConsumerConfig {
                 new ConcurrentKafkaListenerContainerFactory<>();
 
         factory.setConsumerFactory(couponIssuedConsumerFactory);
-        factory.setConcurrency(1);
+        factory.setConcurrency(concurrency);
+        factory.setAutoStartup(consumerEnabled);
 
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
 
@@ -139,7 +154,8 @@ public class KafkaConsumerConfig {
                 new ConcurrentKafkaListenerContainerFactory<>();
 
         factory.setConsumerFactory(couponIssuedConsumerFactory);
-        factory.setConcurrency(1);
+        factory.setConcurrency(1); // DLT 는 파티션 1개 (recoverer 가 항상 partition 0 으로 보냄)
+        factory.setAutoStartup(consumerEnabled);
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
 
         DefaultErrorHandler errorHandler = new DefaultErrorHandler(

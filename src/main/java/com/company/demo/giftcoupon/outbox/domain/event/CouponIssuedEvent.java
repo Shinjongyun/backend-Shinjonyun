@@ -17,10 +17,15 @@ public record CouponIssuedEvent(
         LocalDateTime issuedAt
 ) {
     public static CouponIssuedEvent of(String eventType) {
+        return of(eventType, LocalDateTime.now());
+    }
+
+    /** 쿠폰의 issued_at 과 같은 시각을 쓰기 위한 팩토리 (null 이면 현재 시각) */
+    public static CouponIssuedEvent of(String eventType, LocalDateTime issuedAt) {
         return CouponIssuedEvent.builder()
                 .eventId(UUID.randomUUID().toString())
                 .eventType(eventType)
-                .issuedAt(LocalDateTime.now())
+                .issuedAt(issuedAt != null ? issuedAt : LocalDateTime.now())
                 .build();
     }
 

@@ -4,7 +4,6 @@ import com.company.demo.common.constant.GroupType;
 import com.company.demo.common.constant.KafkaTopic;
 import com.company.demo.common.response.exception.BusinessException;
 import com.company.demo.giftcoupon.domain.repository.SseEmitterRepository;
-import com.company.demo.giftcoupon.event.CouponIssuedEvent;
 import com.company.demo.giftcoupon.handler.CouponEventHandler;
 import com.company.demo.giftcoupon.handler.sevice.StatisticsService;
 import com.company.demo.giftcoupon.mapper.dto.StatisticsDto;
@@ -29,6 +28,7 @@ public class StatsListener implements CouponEventHandler { // 쿠폰 발급에 �
     private final SseEmitterRepository sseEmitterRepository;
     private final StatisticsService statisticsService;
     private final ObjectMapper objectMapper;
+    private final ConsumedEventGuard consumedEventGuard;
 
     @Override
     @KafkaListener(
@@ -37,7 +37,7 @@ public class StatsListener implements CouponEventHandler { // 쿠폰 발급에 �
             containerFactory = "couponIssueKafkaListenerContainerFactory"
     )
     public void handle(DomainEventEnvelope<?> envelope) {
-        processAndSendStats(envelope);
+        consumedEventGuard.runOnce(GroupType.STATS, envelope.eventId(), () -> processAndSendStats(envelope));
     }
 
     private void processAndSendStats(DomainEventEnvelope<?> envelope) {

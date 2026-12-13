@@ -8,11 +8,13 @@ import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.batch.core.Job;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.batch.core.JobParameters;
 import org.springframework.batch.core.JobParametersBuilder;
 import org.springframework.batch.core.launch.JobLauncher;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -22,9 +24,13 @@ import java.util.concurrent.ScheduledFuture;
 @Slf4j
 @Component
 @RequiredArgsConstructor
+/** coupon.issuer.enabled=false 인 인스턴스(Kafka consumer 전용)에서는 뜨지 않는다. */
+@ConditionalOnProperty(name = "coupon.issuer.enabled", havingValue = "true", matchIfMissing = true)
 public class CouponRequestJobScheduler {
 
-    private static final long MAX_TOTAL = 100L; // 누적 한도
+    /** 누적 발급 한도 (CouponRequestRedisQueue 와 같은 값) */
+    @Value("${coupon.issue.max-total:100}")
+    private long maxTotal = 100L;
     private static final Duration INTERVAL = Duration.ofSeconds(1); // 1초 주기
 
     private final JobLauncher jobLauncher;
@@ -59,7 +65,7 @@ public class CouponRequestJobScheduler {
             ).orElse(0L);
 
             // 1) 발급 100개 달성 + 큐 비었으면 중단
-            if (issued >= MAX_TOTAL && len == 0L) {
+            if (issued >= maxTotal && len == 0L) {
                 log.info("[CouponScheduler] issued={}, queue={}, stop.", issued, len);
                 cancel();
                 return;

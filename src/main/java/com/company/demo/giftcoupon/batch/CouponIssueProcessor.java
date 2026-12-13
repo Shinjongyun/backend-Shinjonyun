@@ -24,11 +24,11 @@ public class CouponIssueProcessor implements ItemProcessor<CouponIssueInput, Pro
         try {
             Coupon coupon = couponIssueService.issueCoupon(input.getUserId(), input.getPromotionId());
 
-            log.info("사용자 {}에 대한 {}의 이벤트의 쿠폰 생성", coupon.getUserId(), coupon.getPromotionId());
+            log.debug("사용자 {}에 대한 {}의 이벤트의 쿠폰 생성", coupon.getUserId(), coupon.getPromotionId());
 
             return ProcessedCouponData.builder()
                     .coupon(coupon)
-                    .event(CouponIssuedEvent.of(EventType.ISSUED_EVENT))
+                    .event(CouponIssuedEvent.of(EventType.ISSUED_EVENT, coupon.getIssuedAt()))
                     .build();
 
         } catch (SkipDataException e) {

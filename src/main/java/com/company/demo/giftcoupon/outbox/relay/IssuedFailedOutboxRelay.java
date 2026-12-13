@@ -3,6 +3,7 @@ package com.company.demo.giftcoupon.outbox.relay;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,6 +17,8 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
+/** coupon.issuer.enabled=false 인 인스턴스(Kafka consumer 전용)에서는 뜨지 않는다. */
+@ConditionalOnProperty(name = "coupon.issuer.enabled", havingValue = "true", matchIfMissing = true)
 public class IssuedFailedOutboxRelay {
 
     private final IssuedFailedOutboxRelayWorker worker;

@@ -28,5 +28,9 @@ public final class RedisKey {
     public static final String COUPON_ISSUE_DEAD_KEY =
             COUPON_TAG + ":issue:dead";
 
+    /** Kafka 리스너 중복 처리 방지 (STRING, TTL). key = prefix + consumerGroup + ":" + eventId */
+    public static final String COUPON_CONSUMED_PREFIX =
+            COUPON_TAG + ":consumed:";
+
     private RedisKey() {}
 }

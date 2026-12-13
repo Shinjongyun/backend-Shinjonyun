@@ -5,6 +5,7 @@ import com.company.demo.giftcoupon.outbox.domain.entity.CouponIssuanceOutboxEven
 import com.company.demo.giftcoupon.outbox.domain.event.CouponIssuedPayload;
 import com.company.demo.giftcoupon.outbox.domain.event.DomainEventEnvelope;
 import com.company.demo.giftcoupon.outbox.domain.repository.CouponIssuanceOutboxRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +34,11 @@ class IssuedFailedOutboxRelayTest {
     private CustomKafkaProducer producer;
 
     private IssuedFailedOutboxRelay relay;
+
+    /** outbox payload 컬럼에 저장된 envelope 를 읽은 결과 */
+    private static DomainEventEnvelope<CouponIssuedPayload> stored(CouponIssuedPayload payload) {
+        return DomainEventEnvelope.of("stored-evt", "COUPON_ISSUED", "giftcoupon", payload);
+    }
 
     @BeforeEach
     void setUp() {
@@ -76,8 +82,8 @@ class IssuedFailedOutboxRelayTest {
                 LocalDateTime.parse("2025-11-12T09:00:00"),
                 3L
         );
-        when(objectMapper.readValue(anyString(), eq(CouponIssuedPayload.class)))
-                .thenReturn(payload);
+        when(objectMapper.readValue(anyString(), any(TypeReference.class)))
+                .thenReturn(stored(payload));
 
         ArgumentCaptor<DomainEventEnvelope<CouponIssuedPayload>> captor =
                 ArgumentCaptor.forClass((Class) DomainEventEnvelope.class);
@@ -119,7 +125,7 @@ class IssuedFailedOutboxRelayTest {
                 .thenReturn(Optional.of(entity), Optional.empty());
 
         // JSON 파싱 실패 유도
-        when(objectMapper.readValue(anyString(), eq(CouponIssuedPayload.class)))
+        when(objectMapper.readValue(anyString(), any(TypeReference.class)))
                 .thenThrow(new RuntimeException("parse error"));
 
         // when
@@ -153,8 +159,8 @@ class IssuedFailedOutboxRelayTest {
 
         CouponIssuedPayload payload = CouponIssuedPayload.of(
                 2L, 20L, LocalDateTime.parse("2025-11-12T09:05:00"), 3L);
-        when(objectMapper.readValue(anyString(), eq(CouponIssuedPayload.class)))
-                .thenReturn(payload);
+        when(objectMapper.readValue(anyString(), any(TypeReference.class)))
+                .thenReturn(stored(payload));
 
         // 카프카 전송 예외 유도
         doThrow(new RuntimeException("broker down"))
@@ -204,9 +210,9 @@ class IssuedFailedOutboxRelayTest {
         );
 
         // JSON 파싱: 1차 호출(1번째 relay) → 예외, 2차 호출(2번째 relay) → 정상
-        when(objectMapper.readValue(anyString(), eq(CouponIssuedPayload.class)))
+        when(objectMapper.readValue(anyString(), any(TypeReference.class)))
                 .thenThrow(new RuntimeException("temporary parse error")) // 1차 배치 실행 시
-                .thenReturn(payload);                                    // 2차 배치 실행 시
+                .thenReturn(stored(payload));                                    // 2차 배치 실행 시
 
         // when 1차 실행: 파싱 에러 발생 → publish / markPublished 둘 다 안 됨
         relay.relayMany();
@@ -243,7 +249,7 @@ class IssuedFailedOutboxRelayTest {
         CouponIssuanceOutboxEvent entity = unpublished(10L);
         when(outboxRepository.claimOneUnpublishedForRetry(any(LocalDateTime.class), any(LocalDateTime.class)))
                 .thenReturn(Optional.of(entity));
-        when(objectMapper.readValue(anyString(), eq(CouponIssuedPayload.class)))
+        when(objectMapper.readValue(anyString(), any(TypeReference.class)))
                 .thenThrow(new RuntimeException("poison"));
 
         LocalDateTime before = LocalDateTime.now();
@@ -262,7 +268,7 @@ class IssuedFailedOutboxRelayTest {
         CouponIssuanceOutboxEvent entity = unpublished(11L);
         when(outboxRepository.claimOneUnpublishedForRetry(any(LocalDateTime.class), any(LocalDateTime.class)))
                 .thenReturn(Optional.of(entity));
-        when(objectMapper.readValue(anyString(), eq(CouponIssuedPayload.class)))
+        when(objectMapper.readValue(anyString(), any(TypeReference.class)))
                 .thenThrow(new RuntimeException("poison"));
 
         for (int i = 0; i < IssuedFailedOutboxRelayWorker.MAX_RETRY; i++) {
@@ -273,5 +279,32 @@ class IssuedFailedOutboxRelayTest {
         Assertions.assertTrue(entity.isDead(), "최대 횟수 도달 시 dead 여야 한다");
         Assertions.assertFalse(entity.isPublished());
         verifyNoInteractions(producer);
+    }
+
+    @Test
+    @DisplayName("outbox 에 저장된 envelope JSON 을 실제로 파싱해서 payload 가 채워진 채 전송한다")
+    void relay_parsesStoredEnvelopeJson() throws Exception {
+        ObjectMapper realMapper = new ObjectMapper().findAndRegisterModules();
+        CouponIssuedPayload payload = CouponIssuedPayload.of(7L, 70L, LocalDateTime.parse("2025-11-12T09:00:00"), 5L);
+        // CouponExternalEventRecorder 와 같은 방식: envelope 전체를 JSON 으로 저장
+        String storedJson = realMapper.writeValueAsString(
+                DomainEventEnvelope.of("evt-real", "COUPON_ISSUED", "giftcoupon", payload));
+
+        CouponIssuanceOutboxEvent entity = mock(CouponIssuanceOutboxEvent.class);
+        when(outboxRepository.claimOneUnpublishedForRetry(any(LocalDateTime.class), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(entity), Optional.empty());
+        when(entity.getEventId()).thenReturn("evt-real");
+        when(entity.getEventType()).thenReturn("COUPON_ISSUED");
+        when(entity.getSource()).thenReturn("giftcoupon");
+        when(entity.getPayload()).thenReturn(storedJson);
+
+        new IssuedFailedOutboxRelay(new IssuedFailedOutboxRelayWorker(outboxRepository, realMapper, producer)).relayMany();
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        ArgumentCaptor<DomainEventEnvelope<CouponIssuedPayload>> captor =
+                ArgumentCaptor.forClass((Class) DomainEventEnvelope.class);
+        verify(producer).sendIssuedMessage(captor.capture());
+        Assertions.assertEquals(payload, captor.getValue().payload());
+        verify(entity).markPublished();
     }
 }

@@ -3,6 +3,7 @@ package com.company.demo.giftcoupon.batch;
 import com.company.demo.common.response.error.ErrorCode;
 import com.company.demo.giftcoupon.batch.exception.DataIntegritySkipException;
 import com.company.demo.giftcoupon.batch.exception.RetryInfraException;
+import com.company.demo.giftcoupon.outbox.domain.event.CouponIssuedBatchEvent;
 import com.company.demo.giftcoupon.outbox.domain.event.CouponIssuedPayload;
 import com.company.demo.giftcoupon.outbox.domain.event.DomainEventEnvelope;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +35,7 @@ public class CouponIssuedWriter implements ItemWriter<ProcessedCouponData> {
         for (ProcessedCouponData data : items) {
             try {
                 DomainEventEnvelope<CouponIssuedPayload> envelope = couponIssuePersister.persist(data);
-                log.info("coupon/outbox 저장 완료: couponId={}, eventId={}",
+                log.debug("coupon/outbox 저장 완료: couponId={}, eventId={}",
                         data.coupon().getId(), envelope.eventId());
                 envelopes.add(envelope);
             }
@@ -51,7 +52,7 @@ public class CouponIssuedWriter implements ItemWriter<ProcessedCouponData> {
                 throw new RetryInfraException(ErrorCode.DB_CONNECTION_FAILED);
             }
         }
-        applicationEventPublisher.publishEvent(List.copyOf(envelopes));
+        applicationEventPublisher.publishEvent(new CouponIssuedBatchEvent(envelopes));
         log.info("publishEvent 호출됨, {}건", envelopes.size());
     }
 }

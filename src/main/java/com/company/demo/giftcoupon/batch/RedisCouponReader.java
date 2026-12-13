@@ -27,7 +27,7 @@ public class RedisCouponReader implements ItemReader<CouponIssueInput> {
     private static final String LUA_SCRIPT_PATH = "scripts/coupon_pop.lua";
     private final List<String> buffer = new ArrayList<>();
     private int cursor = 0;
-    private final int BATCH_SIZE = 10;
+    private final int BATCH_SIZE = 100;
 
     private DefaultRedisScript<List> luaPopScript;
 

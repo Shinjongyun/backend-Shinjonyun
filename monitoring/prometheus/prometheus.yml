@@ -1,0 +1,56 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  # 앱 인스턴스: Docker DNS 로 app 서비스의 모든 컨테이너를 찾는다 (--scale 대응)
+  - job_name: coupon-app
+    metrics_path: /actuator/prometheus
+    dns_sd_configs:
+      - names: [app]
+        type: A
+        port: 8080
+        refresh_interval: 5s
+
+  # Kafka consumer 전용 인스턴스 (--scale consumer=N)
+  - job_name: coupon-consumer
+    metrics_path: /actuator/prometheus
+    dns_sd_configs:
+      - names: [consumer]
+        type: A
+        port: 8080
+        refresh_interval: 5s
+
+  # JMeter (jmeter-prometheus-plugin 의 Prometheus Listener, 포트 9270)
+  #   jmeter:9270                 compose 의 jmeter 컨테이너 (run 으로 실행할 때만 존재)
+  #   host.docker.internal:9270   호스트(Windows)에서 실행하는 JMeter
+  # 실행 중이 아닌 쪽은 DOWN 으로 보이며 나머지 수집에는 영향 없음.
+  - job_name: jmeter
+    dns_sd_configs:
+      - names: [jmeter]
+        type: A
+        port: 9270
+        refresh_interval: 5s
+    static_configs:
+      - targets: ['host.docker.internal:9270']
+
+  # 컨테이너별 CPU · CFS throttling
+  - job_name: cadvisor
+    static_configs:
+      - targets: ['cadvisor:8080']
+
+  - job_name: kafka
+    static_configs:
+      - targets: ['kafka-exporter:9308']
+
+  - job_name: redis
+    static_configs:
+      - targets: ['redis-exporter:9121']
+
+  - job_name: mysql
+    static_configs:
+      - targets: ['mysqld-exporter:9104']
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']

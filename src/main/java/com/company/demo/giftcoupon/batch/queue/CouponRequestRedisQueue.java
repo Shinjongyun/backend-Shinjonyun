@@ -6,6 +6,7 @@ import com.company.demo.giftcoupon.exception.CouponIssueException;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -24,7 +25,9 @@ import java.util.Arrays;
 public class CouponRequestRedisQueue {
 
     private final RedisTemplate<String, String> redisTemplate;
-    private static final int MAX_QUEUE_SIZE = 100;
+    /** 누적 발급 한도. 부하 테스트에서는 설정으로 크게 잡는다 (기본 100) */
+    @Value("${coupon.issue.max-total:100}")
+    private int maxTotal = 100;
     private static final String LUA_SCRIPT_PATH = "scripts/push_if_under_limit.lua";
     private DefaultRedisScript<Long> pushIfUnderLimitScript;
 
@@ -45,7 +48,7 @@ public class CouponRequestRedisQueue {
     }
 
     /**
-     * 큐의 크기가 MAX_QUEUE_SIZE 미만이면 userId를 push
+     * 누적 접수 수가 maxTotal 미만이면 userId를 push
      * @param userId 유저 아이디
      * @return 성공 여부
      */
@@ -59,7 +62,7 @@ public class CouponRequestRedisQueue {
                             RedisKey.COUPON_TOTAL_COUNT_KEY,     // KEYS[2]
                             RedisKey.COUPON_USER_GUARD_PREFIX    // KEYS[3]
                     ),
-                    String.valueOf(MAX_QUEUE_SIZE),                    // ARGV[1]: maxTotal
+                    String.valueOf(maxTotal),                    // ARGV[1]: maxTotal
                     value                 // ARGV[2]:  userId + promotionId 문자열
             );
             log.debug("Lua result={}, userId={}", result, userId);

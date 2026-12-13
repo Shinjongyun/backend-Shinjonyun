@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -31,6 +32,7 @@ public class CouponIssueService {
                 .promotionId(Long.valueOf(couponId))
                 .code("안녕하세요")
                 .eventType(EventType.ISSUED_EVENT)
+                .issuedAt(LocalDateTime.now())
                 .build();
     }
 

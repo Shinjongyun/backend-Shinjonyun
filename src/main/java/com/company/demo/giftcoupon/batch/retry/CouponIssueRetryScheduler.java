@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@ConditionalOnProperty(name = "coupon.issue-retry.enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = {"coupon.issue-retry.enabled", "coupon.issuer.enabled"}, havingValue = "true", matchIfMissing = true)
 public class CouponIssueRetryScheduler {
 
     private static final int MAX_PER_RUN = 500;

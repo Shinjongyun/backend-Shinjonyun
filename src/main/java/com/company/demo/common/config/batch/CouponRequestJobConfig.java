@@ -36,7 +36,7 @@ public class CouponRequestJobConfig {
     @Bean
     public Step couponIssueStep() {
         return new StepBuilder("couponIssueStep", jobRepository)
-                .<CouponIssueInput, ProcessedCouponData>chunk(10, transactionManager)
+                .<CouponIssueInput, ProcessedCouponData>chunk(100, transactionManager)
                 .reader(redisCouponReader)
                 .processor(couponIssueProcessor)
                 .writer(couponIssuedWriter)

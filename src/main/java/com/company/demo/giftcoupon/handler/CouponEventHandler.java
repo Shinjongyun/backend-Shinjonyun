@@ -1,6 +1,5 @@
 package com.company.demo.giftcoupon.handler;
 
-import com.company.demo.giftcoupon.event.CouponIssuedEvent;
 import com.company.demo.giftcoupon.outbox.domain.event.CouponIssuedPayload;
 import com.company.demo.giftcoupon.outbox.domain.event.DomainEventEnvelope;
 import com.google.firebase.messaging.FirebaseMessagingException;

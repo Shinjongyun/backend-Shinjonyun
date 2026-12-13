@@ -1,6 +1,7 @@
 package com.company.demo.giftcoupon.outbox.listener;
 
 import com.company.demo.common.client.CustomKafkaProducer;
+import com.company.demo.giftcoupon.outbox.domain.event.CouponIssuedBatchEvent;
 import com.company.demo.giftcoupon.outbox.domain.event.CouponIssuedPayload;
 import com.company.demo.giftcoupon.outbox.domain.event.DomainEventEnvelope;
 import com.company.demo.giftcoupon.outbox.domain.repository.CouponIssuanceOutboxRepository;
@@ -12,7 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
@@ -25,24 +25,17 @@ public class CouponIssuedEventMessageListener {
     @Async
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void sendMessageHandler(List<DomainEventEnvelope<CouponIssuedPayload>> envelopes) {
-        List<String> publishedEventIds = new ArrayList<>();
+    public void sendMessageHandler(CouponIssuedBatchEvent event) {
+        List<DomainEventEnvelope<CouponIssuedPayload>> envelopes = event.envelopes();
 
-        for (DomainEventEnvelope<CouponIssuedPayload> envelope : envelopes) {
-            try {
-                customKafkaProducer.sendIssuedMessage(envelope);
-                publishedEventIds.add(envelope.eventId());
-            } catch (Exception e) {
-                // Kafka 실패 건은 relay가 회수
-                log.error("kafka send failed. eventId={}", envelope.eventId(), e);
-            }
-        }
+        // chunk 전체를 한 번에 보내고 ack 를 모아서 확인한다. 실패 건은 published=false 로 남아 relay 가 회수
+        List<String> publishedEventIds = customKafkaProducer.sendIssuedMessages(envelopes);
 
         if (!publishedEventIds.isEmpty()) {
             couponIssuanceOutboxRepository.markPublishedByEventIds(publishedEventIds);
         }
 
-        log.info("카프카 메세지 전송 완료! kafka {}건, markPublished {}건",
-                publishedEventIds.size(), publishedEventIds.size());
+        log.info("카프카 메세지 전송 완료! 대상 {}건, 성공(markPublished) {}건",
+                envelopes.size(), publishedEventIds.size());
     }
 }
